@@ -164,11 +164,14 @@
 	#dc-panel .dc-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 	#dc-panel .dc-actions .btn { padding: 5px 10px; font-size: 12px; }
 	/* ---------- Load-delay (?load=N) – demo control, not part of the app ---------- */
-	#dc-load-info { background: #1e293b; color: #e2e8f0; font-size: 13px; padding: 8px 32px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+	#dc-load-info { background: #1e293b; color: #e2e8f0; font-size: 13px; padding: 6px 32px; }
+	#dc-load-info .dc-line { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 3px 0; }
+	#dc-load-info .dc-line + .dc-line { border-top: 1px solid #334155; }
+	#dc-load-info .dc-load-state.ok { background: var(--ok); color: #fff; }
 	#dc-load-info code { background: rgba(255,255,255,.14); padding: 1px 6px; border-radius: 4px; font-family: ui-monospace, Menlo, monospace; }
 	#dc-load-info a { color: #93c5fd; }
 	#dc-load-info .dc-load-form { display: inline-flex; align-items: center; gap: 6px; }
-	#dc-load-input { width: 70px; padding: 3px 6px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #fff; font: inherit; }
+	#dc-load-input, #dc-ready-input { width: 70px; padding: 3px 6px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #fff; font: inherit; }
 	#dc-load-info .dc-load-form button { padding: 3px 10px; border-radius: 6px; border: 0; background: var(--brand); color: #fff; cursor: pointer; font: inherit; }
 	#dc-load-info .dc-load-form button.dc-sec { background: #475569; }
 	#dc-load-info .dc-load-state { font-weight: 600; padding: 1px 8px; border-radius: 999px; background: #334155; }
@@ -184,17 +187,54 @@
 </head>
 <body>
 
+<!-- ?ready=N: hold the browser's real page-load (window load / readyState "complete") for N seconds.
+     Runs while the page is still parsing: a hidden request to httpbin.org/delay/… keeps the load event pending.
+     httpbin caps one request at 10 s, so longer values chain several requests. (demo control, not part of the app) -->
+<script>
+(function () {
+	window.__dcT0 = performance.now();
+	var m = (location.search + '&' + location.hash).match(/[?&#]=?ready=(\d+(?:\.\d+)?)/i);
+	var total = m ? Math.round(parseFloat(m[1])) : 0;
+	window.__dcReady = total;
+	if (!(total > 0)) return;
+	var left = total;
+	function next() {
+		if (left <= 0) return;
+		var chunk = Math.min(10, left); left -= chunk;
+		var img = document.createElement('img');
+		img.alt = ''; img.style.cssText = 'position:absolute;width:1px;height:1px;opacity:0;pointer-events:none';
+		img.onload = img.onerror = function () { img.remove(); next(); };
+		img.src = 'https://httpbin.org/delay/' + chunk + '?dc=' + Date.now() + Math.random().toString(36).slice(2, 6);
+		document.body.appendChild(img);
+	}
+	next();
+})();
+</script>
+
 <!-- Load-delay info bar (demo control, not part of the app) -->
 <div id="dc-load-info">
-	<span><b>⏱ Load delay:</b> add <code>?load=N</code> to the URL to load the cards only after N seconds, with a countdown (e.g. <code>?load=5</code>; combine with variations: <code>?on=LR-001&amp;load=5</code>).</span>
-	<span class="dc-load-state" id="dc-load-state">Off</span>
-	<form class="dc-load-form" id="dc-load-form" onsubmit="return false">
-		<label for="dc-load-input">Seconds:</label>
-		<input type="number" id="dc-load-input" min="0" step="1" placeholder="e.g. 5" />
-		<button type="submit" id="dc-load-apply">Apply &amp; reload</button>
-		<button type="button" class="dc-sec" id="dc-load-clear">Clear</button>
-	</form>
-	<a id="dc-load-link" href="?load=5">Try ?load=5</a>
+	<div class="dc-line">
+		<span><b>⏱ Content delay:</b> <code>?load=N</code> loads the cards only after N seconds, with a countdown (page itself is ready at once).</span>
+		<span class="dc-load-state" id="dc-load-state">Off</span>
+		<form class="dc-load-form" id="dc-load-form" onsubmit="return false">
+			<label for="dc-load-input">Seconds:</label>
+			<input type="number" id="dc-load-input" min="0" step="1" placeholder="e.g. 5" />
+			<button type="submit">Apply &amp; reload</button>
+			<button type="button" class="dc-sec" id="dc-load-clear">Clear</button>
+		</form>
+		<a id="dc-load-link" href="?load=5">Try ?load=5</a>
+	</div>
+	<div class="dc-line">
+		<span><b>🌐 Page-ready delay:</b> <code>?ready=N</code> holds the browser's real page load (<code>window load</code>, <code>readyState "complete"</code>) for N seconds; the cards appear only after the page is ready, with a countdown. Uses httpbin.org (needs internet).</span>
+		<span class="dc-load-state" id="dc-ready-state">Off</span>
+		<form class="dc-load-form" id="dc-ready-form" onsubmit="return false">
+			<label for="dc-ready-input">Seconds:</label>
+			<input type="number" id="dc-ready-input" min="0" step="1" placeholder="e.g. 5" />
+			<button type="submit">Apply &amp; reload</button>
+			<button type="button" class="dc-sec" id="dc-ready-clear">Clear</button>
+		</form>
+	</div>
+	<div class="dc-line"><span class="muted" style="color:#94a3b8">Combine both, e.g. <code>?on=LR-001&amp;load=3&amp;ready=5</code>: page load at 5 s, cards wait for whichever comes later (5 s).</span></div>
 </div>
 
 <header class="site-header">
@@ -282,7 +322,7 @@
 	(function () {
 		var m = (location.search + '&' + location.hash).match(/[?&#]=?load=(\d+(?:\.\d+)?)/i);
 		if (m) loadDelay = Math.max(0, parseFloat(m[1]));
-		if (/^\?=load=/i.test(location.search)) { // normalise the ?=load=N spelling so other URL params keep working
+		if (/^\?=(load|ready)=/i.test(location.search)) { // normalise the ?=load=N spelling so other URL params keep working
 			history.replaceState(null, '', location.pathname + '?' + location.search.slice(2) + location.hash);
 		}
 		var stateEl = document.getElementById('dc-load-state'), link = document.getElementById('dc-load-link');
@@ -295,22 +335,44 @@
 		}
 		link.href = u.toString();
 
-		// Type a number -> it is written to the URL as ?load=N and the page reloads (empty or 0 removes it)
-		var input = document.getElementById('dc-load-input');
-		if (loadDelay > 0) input.value = loadDelay;
-		function goWith(n) {
+		// Type a number -> it is written to the URL as ?load=N / ?ready=N and the page reloads (empty or 0 removes it)
+		function goWith(param, n) {
 			var url = new URL(location.href);
 			url.searchParams.delete('');
-			if (n > 0) url.searchParams.set('load', String(n)); else url.searchParams.delete('load');
+			if (n > 0) url.searchParams.set(param, String(n)); else url.searchParams.delete(param);
 			location.href = url.toString();
 			if (url.pathname === location.pathname && url.search === location.search) location.reload(); // only the hash differs -> force reload
 		}
-		document.getElementById('dc-load-form').addEventListener('submit', function (e) {
-			e.preventDefault();
-			var n = parseFloat(input.value);
-			goWith(isFinite(n) && n > 0 ? n : 0);
-		});
-		document.getElementById('dc-load-clear').addEventListener('click', function () { input.value = ''; goWith(0); });
+		function wire(param, current) {
+			var input = document.getElementById('dc-' + param + '-input');
+			if (current > 0) input.value = current;
+			document.getElementById('dc-' + param + '-form').addEventListener('submit', function (e) {
+				e.preventDefault();
+				var n = parseFloat(input.value);
+				goWith(param, isFinite(n) && n > 0 ? n : 0);
+			});
+			document.getElementById('dc-' + param + '-clear').addEventListener('click', function () { input.value = ''; goWith(param, 0); });
+		}
+		wire('load', loadDelay);
+		wire('ready', window.__dcReady || 0);
+
+		// Live page-ready status (real browser state)
+		var rs = document.getElementById('dc-ready-state');
+		var rTotal = window.__dcReady || 0, t0 = window.__dcT0 || 0;
+		function fired() {
+			var at = ((performance.now() - t0) / 1000).toFixed(1);
+			rs.textContent = 'Page ready ✓ (load fired at ' + at + ' s)';
+			rs.classList.remove('on'); rs.classList.add('ok');
+		}
+		if (document.readyState === 'complete') { fired(); }
+		else {
+			var riv = rTotal > 0 ? setInterval(function () {
+				var left = Math.max(0, Math.ceil(rTotal - (performance.now() - t0) / 1000));
+				rs.textContent = 'Page ready: waiting… ' + left + ' s (readyState: ' + document.readyState + ')';
+			}, 100) : null;
+			if (rTotal > 0) { rs.textContent = 'Page ready: waiting… ' + rTotal + ' s'; rs.classList.add('on'); }
+			window.addEventListener('load', function () { if (riv) clearInterval(riv); fired(); });
+		}
 	})();
 
 	/* ------------------------------------------------------------------ */
@@ -1035,7 +1097,8 @@
 	var dcList = document.getElementById('dc-list');
 	var lastCat = null;
 	var ordersBtnHtml = document.getElementById('orders-new-btn').outerHTML; // LR-083 mutates the Orders page; keep the original to restore it
-	var loaded = !(loadDelay > 0);
+	var readyDelay = window.__dcReady || 0;
+	var loaded = !(loadDelay > 0 || readyDelay > 0);
 	var heldCards = []; // cards on Reports / Orders / Settings are taken out of the DOM until the delay ends
 	if (!loaded) {
 		document.querySelectorAll('.page:not(#page-home) .card').forEach(function (c) { var ph = document.createComment('dc-load'); c.replaceWith(ph); heldCards.push([ph, c]); });
@@ -1165,20 +1228,28 @@
 	if (loaded) {
 		loadContent();
 	} else {
-		var loader = document.getElementById('dc-loader'), num = document.getElementById('dc-load-num'), sec = document.getElementById('dc-load-sec');
-		var endAt = Date.now() + loadDelay * 1000;
+		// Cards appear only when BOTH are done: the ?load timer (if set) and the real window load event (if ?ready is set)
+		var loader = document.getElementById('dc-loader'), num = document.getElementById('dc-load-num'), sec = document.getElementById('dc-load-sec'), msg = loader.querySelector('.dc-msg');
+		var t0 = window.__dcT0 || 0;
+		var target = Math.max(loadDelay, readyDelay);
+		var timerDone = !(loadDelay > 0), pageDone = !(readyDelay > 0) || document.readyState === 'complete';
 		loader.classList.remove('hidden');
 		var tick = function () {
-			var left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
-			num.textContent = left; sec.textContent = left;
+			var left = Math.max(0, Math.ceil(target - (performance.now() - t0) / 1000));
+			if (left > 0) { num.textContent = left; msg.innerHTML = 'Content loads in <b>' + left + '</b> s…'; }
+			else { num.textContent = '…'; msg.textContent = 'Waiting for the page to finish loading…'; }
 		};
 		tick();
 		var iv = setInterval(tick, 100);
-		setTimeout(function () {
+		var finish = function () {
+			if (!timerDone || !pageDone || loaded) return;
 			clearInterval(iv);
 			loader.remove();
 			loadContent();
-		}, loadDelay * 1000);
+		};
+		if (loadDelay > 0) setTimeout(function () { timerDone = true; finish(); }, Math.max(0, loadDelay * 1000 - (performance.now() - t0)));
+		if (!pageDone) window.addEventListener('load', function () { pageDone = true; finish(); });
+		finish();
 	}
 })();
 </script>
