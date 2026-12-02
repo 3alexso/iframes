@@ -163,10 +163,39 @@
 	#dc-panel label .sid { font-family: ui-monospace, Menlo, monospace; font-weight: 700; min-width: 54px; color: var(--brand-dark); }
 	#dc-panel .dc-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 	#dc-panel .dc-actions .btn { padding: 5px 10px; font-size: 12px; }
+	/* ---------- Load-delay (?load=N) – demo control, not part of the app ---------- */
+	#dc-load-info { background: #1e293b; color: #e2e8f0; font-size: 13px; padding: 8px 32px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+	#dc-load-info code { background: rgba(255,255,255,.14); padding: 1px 6px; border-radius: 4px; font-family: ui-monospace, Menlo, monospace; }
+	#dc-load-info a { color: #93c5fd; }
+	#dc-load-info .dc-load-form { display: inline-flex; align-items: center; gap: 6px; }
+	#dc-load-input { width: 70px; padding: 3px 6px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #fff; font: inherit; }
+	#dc-load-info .dc-load-form button { padding: 3px 10px; border-radius: 6px; border: 0; background: var(--brand); color: #fff; cursor: pointer; font: inherit; }
+	#dc-load-info .dc-load-form button.dc-sec { background: #475569; }
+	#dc-load-info .dc-load-state { font-weight: 600; padding: 1px 8px; border-radius: 999px; background: #334155; }
+	#dc-load-info .dc-load-state.on { background: var(--warn); color: #fff; }
+	#dc-loader { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 60px 0; color: var(--muted); }
+	#dc-loader .dc-spin { position: relative; width: 64px; height: 64px; }
+	#dc-loader .dc-spin::before { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 5px solid var(--border); border-top-color: var(--brand); animation: dc-spin .9s linear infinite; }
+	#dc-loader .dc-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; color: var(--brand-dark); }
+	#dc-loader .dc-msg { font-size: 15px; }
+	@keyframes dc-spin { to { transform: rotate(360deg); } }
 	#dc-url { width: 100%; font-size: 11px; font-family: ui-monospace, Menlo, monospace; padding: 6px; border: 1px solid var(--border); border-radius: 6px; margin-top: 6px; }
 </style>
 </head>
 <body>
+
+<!-- Load-delay info bar (demo control, not part of the app) -->
+<div id="dc-load-info">
+	<span><b>⏱ Load delay:</b> add <code>?load=N</code> to the URL to load the cards only after N seconds, with a countdown (e.g. <code>?load=5</code>; combine with variations: <code>?on=LR-001&amp;load=5</code>).</span>
+	<span class="dc-load-state" id="dc-load-state">Off</span>
+	<form class="dc-load-form" id="dc-load-form" onsubmit="return false">
+		<label for="dc-load-input">Seconds:</label>
+		<input type="number" id="dc-load-input" min="0" step="1" placeholder="e.g. 5" />
+		<button type="submit" id="dc-load-apply">Apply &amp; reload</button>
+		<button type="button" class="dc-sec" id="dc-load-clear">Clear</button>
+	</form>
+	<a id="dc-load-link" href="?load=5">Try ?load=5</a>
+</div>
 
 <header class="site-header">
 	<div class="logo"><span class="dot"></span> Northwind Cloud</div>
@@ -183,6 +212,7 @@
 </header>
 
 <main>
+	<div id="dc-loader" class="hidden"><div class="dc-spin"><div class="dc-num" id="dc-load-num"></div></div><div class="dc-msg">Content loads in <b id="dc-load-sec"></b> s…</div></div>
 	<!-- ===================== HOME: all scenarios ===================== -->
 	<div class="page active" id="page-home" data-page="home">
 		<h1 style="margin:0 0 16px">Dashboard</h1>
@@ -243,6 +273,45 @@
 <script>
 (function () {
 	'use strict';
+
+	/* ------------------------------------------------------------------ */
+	/* Load delay: ?load=N (also accepts ?=load=N) holds all cards back  */
+	/* for N seconds and shows a countdown spinner.                       */
+	/* ------------------------------------------------------------------ */
+	var loadDelay = 0;
+	(function () {
+		var m = (location.search + '&' + location.hash).match(/[?&#]=?load=(\d+(?:\.\d+)?)/i);
+		if (m) loadDelay = Math.max(0, parseFloat(m[1]));
+		if (/^\?=load=/i.test(location.search)) { // normalise the ?=load=N spelling so other URL params keep working
+			history.replaceState(null, '', location.pathname + '?' + location.search.slice(2) + location.hash);
+		}
+		var stateEl = document.getElementById('dc-load-state'), link = document.getElementById('dc-load-link');
+		var u = new URL(location.href);
+		if (loadDelay > 0) {
+			stateEl.textContent = 'On: ' + loadDelay + ' s'; stateEl.classList.add('on');
+			u.searchParams.delete('load'); link.textContent = 'Load without delay';
+		} else {
+			u.searchParams.set('load', '5'); link.textContent = 'Try ?load=5';
+		}
+		link.href = u.toString();
+
+		// Type a number -> it is written to the URL as ?load=N and the page reloads (empty or 0 removes it)
+		var input = document.getElementById('dc-load-input');
+		if (loadDelay > 0) input.value = loadDelay;
+		function goWith(n) {
+			var url = new URL(location.href);
+			url.searchParams.delete('');
+			if (n > 0) url.searchParams.set('load', String(n)); else url.searchParams.delete('load');
+			location.href = url.toString();
+			if (url.pathname === location.pathname && url.search === location.search) location.reload(); // only the hash differs -> force reload
+		}
+		document.getElementById('dc-load-form').addEventListener('submit', function (e) {
+			e.preventDefault();
+			var n = parseFloat(input.value);
+			goWith(isFinite(n) && n > 0 ? n : 0);
+		});
+		document.getElementById('dc-load-clear').addEventListener('click', function () { input.value = ''; goWith(0); });
+	})();
 
 	/* ------------------------------------------------------------------ */
 	/* Scenario definitions                                               */
@@ -966,6 +1035,11 @@
 	var dcList = document.getElementById('dc-list');
 	var lastCat = null;
 	var ordersBtnHtml = document.getElementById('orders-new-btn').outerHTML; // LR-083 mutates the Orders page; keep the original to restore it
+	var loaded = !(loadDelay > 0);
+	var heldCards = []; // cards on Reports / Orders / Settings are taken out of the DOM until the delay ends
+	if (!loaded) {
+		document.querySelectorAll('.page:not(#page-home) .card').forEach(function (c) { var ph = document.createComment('dc-load'); c.replaceWith(ph); heldCards.push([ph, c]); });
+	}
 
 	// Builds (or rebuilds) one scenario section. Called at load and again whenever its toggle changes.
 	function renderSection(sc, existing) {
@@ -996,13 +1070,20 @@
 		}
 	}
 
+	// Scenario cards on the Dashboard (delayed when ?load=N is set)
+	function renderAllSections() {
+		var cat = null;
+		SCENARIOS.forEach(function (sc) {
+			if (sc.cat !== cat) { host.insertAdjacentHTML('beforeend', '<div class="category">' + sc.cat + '</div>'); cat = sc.cat; }
+			renderSection(sc, null);
+		});
+	}
+	// The demo control panel list is available right away
 	SCENARIOS.forEach(function (sc) {
 		if (sc.cat !== lastCat) {
-			host.insertAdjacentHTML('beforeend', '<div class="category">' + sc.cat + '</div>');
 			dcList.insertAdjacentHTML('beforeend', '<div class="dc-cat">' + sc.cat + '</div>');
 			lastCat = sc.cat;
 		}
-		renderSection(sc, null);
 		dcList.insertAdjacentHTML('beforeend', '<div class="dc-row"><label><input type="checkbox" class="dc-var" data-id="' + sc.id + '"' + (!!state[sc.id] ? ' checked' : '') + ' /><span class="sid">' + sc.id + '</span><span>' + sc.title + '</span></label><button class="dc-goto" data-id="' + sc.id + '" title="Scroll to ' + sc.id + '">Go ↓</button></div>');
 	});
 
@@ -1030,6 +1111,7 @@
 		state[id] = e.target.checked;
 		writeState(state);
 		document.querySelectorAll('.dc-var[data-id="' + id + '"]').forEach(function (cb) { cb.checked = !!state[id]; });
+		if (!loaded) return; // applied when the cards load
 		cleanupOutside(sc);
 		renderSection(sc, document.getElementById('scenario-' + id));
 	});
@@ -1037,6 +1119,7 @@
 		state = {};
 		writeState(state);
 		document.querySelectorAll('.dc-var').forEach(function (cb) { cb.checked = false; });
+		if (!loaded) return;
 		SCENARIOS.forEach(function (sc) { cleanupOutside(sc); renderSection(sc, document.getElementById('scenario-' + sc.id)); });
 	});
 	document.getElementById('dc-reload').addEventListener('click', function () { location.reload(); });
@@ -1044,6 +1127,7 @@
 		showInfo = e.target.checked;
 		try { localStorage.setItem('lr-show-info', showInfo ? '1' : '0'); } catch (err) {}
 		document.body.classList.toggle('show-info', showInfo);
+		if (!loaded) return;
 		SCENARIOS.forEach(function (sc) { cleanupOutside(sc); renderSection(sc, document.getElementById('scenario-' + sc.id)); });
 	});
 	document.getElementById('dc-copy').addEventListener('click', function () { var i = document.getElementById('dc-url'); i.select(); try { navigator.clipboard.writeText(i.value); } catch (e) { document.execCommand('copy'); } });
@@ -1065,8 +1149,37 @@
 	route();
 
 	// Deep link to a section: #/home&s=LR-021 scrolls to it
-	var m = location.hash.match(/s=(LR-\d{3})/i);
-	if (m) { var s = document.getElementById('scenario-' + m[1].toUpperCase()); if (s) s.scrollIntoView(); }
+	function deepLink() {
+		var m = location.hash.match(/s=(LR-\d{3})/i);
+		if (m) { var s = document.getElementById('scenario-' + m[1].toUpperCase()); if (s) s.scrollIntoView(); }
+	}
+
+	function loadContent() {
+		loaded = true;
+		heldCards.forEach(function (pair) { pair[0].replaceWith(pair[1]); });
+		heldCards = [];
+		renderAllSections();
+		deepLink();
+	}
+
+	if (loaded) {
+		loadContent();
+	} else {
+		var loader = document.getElementById('dc-loader'), num = document.getElementById('dc-load-num'), sec = document.getElementById('dc-load-sec');
+		var endAt = Date.now() + loadDelay * 1000;
+		loader.classList.remove('hidden');
+		var tick = function () {
+			var left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+			num.textContent = left; sec.textContent = left;
+		};
+		tick();
+		var iv = setInterval(tick, 100);
+		setTimeout(function () {
+			clearInterval(iv);
+			loader.remove();
+			loadContent();
+		}, loadDelay * 1000);
+	}
 })();
 </script>
 </body>
